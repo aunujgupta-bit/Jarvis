@@ -33,22 +33,25 @@ jobs:
           PROJECT_DIR=$(find source -name settings.gradle -type f -printf '%h\n' | head -n 1)
 
           if [ -z "$PROJECT_DIR" ]; then
-            echo "ERROR: settings.gradle not found"
+            echo "settings.gradle not found"
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Project found at $PROJECT_DIR"
 
       - name: Fix AlarmClock import
         run: |
           FILE="$PROJECT_DIR/app/src/main/java/com/jarvis/ai/MainActivity.java"
 
+          sed -i '/^import android\.app\.AlarmClock;$/d' "$FILE"
+
           if ! grep -q '^import android.provider.AlarmClock;' "$FILE"; then
             sed -i '/^package .*;/a import android.provider.AlarmClock;' "$FILE"
           fi
 
-      - name: Find and install Android SDK
+          echo "AlarmClock import fixed"
+
+      - name: Install Android SDK
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)
 
