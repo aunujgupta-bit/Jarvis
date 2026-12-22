@@ -1,85 +1,40 @@
-
-name: Build JARVIS APK
-
-on:
-  workflow_dispatch:
-  push:
-    paths:
-      - 'JARVIS-Android-Project.zip'
-      - '.github/workflows/build-apk.yml'
-
+name: Safe Ultron APK
+on: workflow_dispatch
+permissions:
+  contents: read
 jobs:
-  build:
+  apk:
     runs-on: ubuntu-latest
-
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Java
-        uses: actions/setup-java@v4
+      - name: Code lao (jaancha hua version)
+        run: |
+          git init -q . && git remote add origin https://github.com/codeWithNitish01/OpenUltron.git
+          git fetch -q --depth 1 origin 5c48baf2ed79ef20c4db037636fea80e90d0e51e && git checkout -q FETCH_HEAD
+      - name: Pilot aur camera hatao
+        run: |
+          cd android/src-tauri
+          M=gen/android/app/src/main
+          rm $M/java/com/ultron/phone/Pilot*.kt $M/res/xml/pilot.xml
+          rm gen/android/app/src/test/java/com/ultron/phone/PilotRulesTest.kt
+          sed -i '/<!-- Pilot: off until/,/<\/service>/d; /android.permission.CAMERA/d' $M/AndroidManifest.xml
+          sed -i '/^\/\/\/ Pilot: does things/,/^}/d; /\.plugin(pilot())/d' src/lib.rs
+          sed -i '/"ultronpilot"/d' build.rs
+          sed -i 's/ "ultronpilot:default",//' capabilities/default.json
+          ! grep -rqE 'ultronpilot|PilotService|permission\.CAMERA' src build.rs capabilities $M
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Tools
+        run: |
+          rustup target add aarch64-linux-android
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "ndk;27.2.12479018" >/dev/null
+      - name: APK banao
+        run: |
+          cd frontend && npm ci && npm run build:tauri
+          cd ../android && NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018 ../frontend/node_modules/.bin/tauri android build --apk --debug --target aarch64
+      - uses: actions/upload-artifact@v4
         with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Extract JARVIS project
-        run: |
-          mkdir source
-          unzip -q JARVIS-Android-Project.zip -d source
-
-          PROJECT_DIR=$(find source -name settings.gradle -type f -printf '%h\n' | head -n 1)
-
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "settings.gradle not found"
-            exit 1
-          fi
-
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
-      - name: Fix AlarmClock import
-        run: |
-          FILE="$PROJECT_DIR/app/src/main/java/com/jarvis/ai/MainActivity.java"
-
-          sed -i '/^import android\.app\.AlarmClock;$/d' "$FILE"
-
-          if ! grep -q '^import android.provider.AlarmClock;' "$FILE"; then
-            sed -i '/^package .*;/a import android.provider.AlarmClock;' "$FILE"
-          fi
-
-          echo "AlarmClock import fixed"
-
-      - name: Install Android SDK
-        run: |
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)
-
-          if [ -z "$SDKMANAGER" ]; then
-            echo "SDK Manager not found"
-            exit 1
-          fi
-
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
-
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: Build JARVIS APK
-        run: |
-          cd "$PROJECT_DIR"
-          gradle assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/JARVIS-debug.apk"
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: JARVIS-debug-apk
-          path: JARVIS-debug.apk
+          name: safe-ultron-apk
+          path: android/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
           
